@@ -1,73 +1,201 @@
 {
+  "name": "Flujo Dinámico de Aprendizaje",
   "nodes": [
     {
       "parameters": {
+        "httpMethod": "POST",
         "path": "buscar-posts",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
         "options": {}
       },
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
-      "typeVersion": 1,
-      "position": [200, 300],
-      "webhookId": "abc123"
-    },
-    {
-      "parameters": {
-        "url": "https://jsonplaceholder.typicode.com/posts?userId={{$json[\"userId\"]}}",
-        "responseFormat": "json"
-      },
-      "name": "Get Posts by userId",
-      "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 2,
-      "position": [400, 300]
+      "position": [
+        200,
+        300
+      ],
+      "webhookId": "0a5b3c1e-6f0d-4c39-9d0e-2b7a4e8f1c55",
+      "id": "00000000-0000-4000-8000-000000000001"
     },
     {
       "parameters": {
-        "functionCode": "const keywords = $json[\"keywords\"]?.map(k => k.toLowerCase()) || [];\nconst filtered = items.filter(item => {\n  const title = item.json.title.toLowerCase();\n  return keywords.some(keyword => title.includes(keyword));\n});\nreturn filtered;"
+        "jsCode": "// El nodo Webhook entrega el cuerpo de la petición en \"body\".\nconst body = $input.first().json.body ?? {};\nconst userId = Number(body.userId);\nconst keywords = Array.isArray(body.keywords)\n  ? body.keywords.filter((k) => typeof k === 'string' && k.trim()).map((k) => k.trim().toLowerCase())\n  : [];\n\nlet error = '';\nif (!Number.isInteger(userId) || userId < 1) error = 'userId debe ser un entero positivo';\nelse if (!keywords.length || keywords.length > 20) error = 'keywords debe ser una lista de 1 a 20 palabras';\n\nreturn [{ json: { valid: !error, error, userId, keywords } }];"
       },
-      "name": "Filter by keywords",
-      "type": "n8n-nodes-base.function",
-      "typeVersion": 1,
-      "position": [600, 300]
+      "name": "Validate input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        300
+      ],
+      "id": "00000000-0000-4000-8000-000000000002"
     },
     {
       "parameters": {
         "conditions": {
-          "number": [
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
             {
-              "value1": "={{$items().length}}",
-              "operation": "larger",
-              "value2": 0
+              "id": "entrada-valida",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
             }
-          ]
-        }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "IF valid input",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        600,
+        300
+      ],
+      "id": "00000000-0000-4000-8000-000000000003"
+    },
+    {
+      "parameters": {
+        "url": "=https://jsonplaceholder.typicode.com/posts?userId={{ $json.userId }}",
+        "options": {}
+      },
+      "name": "Get Posts by userId",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        200
+      ],
+      "alwaysOutputData": true,
+      "id": "00000000-0000-4000-8000-000000000004"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Devuelve siempre un único item, también sin coincidencias: si no, el flujo se pararía aquí.\nconst { keywords } = $('Validate input').first().json;\nconst titles = $input.all()\n  .map((item) => item.json.title)\n  .filter((title) => typeof title === 'string' && keywords.some((k) => title.toLowerCase().includes(k)));\n\nreturn [{ json: { count: titles.length, titles } }];"
+      },
+      "name": "Filter by keywords",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        200
+      ],
+      "id": "00000000-0000-4000-8000-000000000005"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "hay-coincidencias",
+              "leftValue": "={{ $json.count > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
       },
       "name": "IF any match",
       "type": "n8n-nodes-base.if",
-      "typeVersion": 1,
-      "position": [800, 300]
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        200
+      ],
+      "id": "00000000-0000-4000-8000-000000000006"
     },
     {
       "parameters": {
         "fromEmail": "test@example.com",
         "toEmail": "you@example.com",
         "subject": "Posts encontrados con tus keywords",
-        "text": "Resultados:\n\n{{$json[\"title\"]}}"
+        "emailFormat": "text",
+        "text": "=Resultados ({{ $json.count }}):\n\n{{ $json.titles.join(\"\\n\") }}",
+        "options": {}
       },
       "name": "Send Email",
       "type": "n8n-nodes-base.emailSend",
-      "typeVersion": 1,
-      "position": [1000, 200]
+      "typeVersion": 2.1,
+      "position": [
+        1400,
+        100
+      ],
+      "id": "00000000-0000-4000-8000-000000000007"
     },
     {
       "parameters": {
-        "logLevel": "info",
-        "message": "No se encontraron coincidencias"
+        "respondWith": "json",
+        "responseBody": "={{ $('Filter by keywords').first().json }}",
+        "options": {
+          "responseCode": 200
+        }
       },
-      "name": "Console Log",
-      "type": "n8n-nodes-base.console",
-      "typeVersion": 1,
-      "position": [1000, 400]
+      "name": "Respond matches",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1600,
+        100
+      ],
+      "id": "00000000-0000-4000-8000-000000000008"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "name": "Respond no matches",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1400,
+        300
+      ],
+      "id": "00000000-0000-4000-8000-000000000009"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { error: $json.error } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "name": "Respond invalid input",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        400
+      ],
+      "id": "00000000-0000-4000-8000-000000000010"
     }
   ],
   "connections": {
@@ -75,7 +203,36 @@
       "main": [
         [
           {
+            "node": "Validate input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate input": {
+      "main": [
+        [
+          {
+            "node": "IF valid input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF valid input": {
+      "main": [
+        [
+          {
             "node": "Get Posts by userId",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond invalid input",
             "type": "main",
             "index": 0
           }
@@ -115,7 +272,18 @@
         ],
         [
           {
-            "node": "Console Log",
+            "node": "Respond no matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email": {
+      "main": [
+        [
+          {
+            "node": "Respond matches",
             "type": "main",
             "index": 0
           }
@@ -123,6 +291,8 @@
       ]
     }
   },
-  "name": "Flujo Dinámico de Aprendizaje",
-  "active": false
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
 }
